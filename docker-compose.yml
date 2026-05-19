@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    container_name: ai-liquid-territory-war
+    ports:
+      - "8888:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

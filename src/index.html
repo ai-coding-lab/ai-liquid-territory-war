@@ -1,0 +1,1516 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Liquid Territory War — Claude vs Codex</title>
+<style>
+  :root{
+    --blue:#00d4ff;
+    --orange:#ff8a00;
+    --bg:#000;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;background:var(--bg);color:#fff;overflow:hidden;font-family:'Inter','Helvetica Neue',sans-serif;letter-spacing:.02em}
+  body{display:grid;place-items:center}
+  #app{
+    position:relative;
+    width:min(100vw, calc(100vh * 9 / 16));
+    height:min(100vh, calc(100vw * 16 / 9));
+    background:#000;
+    overflow:hidden;
+    box-shadow:0 0 40px rgba(0,212,255,.12);
+  }
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #fx{pointer-events:none}
+
+  /* ---------- HUD ---------- */
+  .hud{
+    position:absolute;left:0;right:0;
+    padding:10px 14px;
+    z-index:5;
+    font-weight:800;
+    user-select:none;
+  }
+  .hud.top{top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .hud.bot{bottom:0;display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+
+  .side{
+    flex:0 0 auto;max-width:34%;min-width:0;
+    padding:5px 8px;border-radius:9px;
+    background:rgba(0,0,0,.55);
+    backdrop-filter: blur(2px);
+    border:1px solid rgba(255,255,255,.08);
+  }
+  .side.blue{border-color:rgba(0,212,255,.45);box-shadow:0 0 14px rgba(0,212,255,.18) inset}
+  .side.orange{border-color:rgba(255,138,0,.5);box-shadow:0 0 14px rgba(255,138,0,.18) inset;text-align:right}
+
+  .tag{font-size:9px;font-weight:700;letter-spacing:.14em;opacity:.78}
+  .alias{font-size:12px;font-weight:900;line-height:1.05;margin-top:1px;text-shadow:0 0 6px currentColor;white-space:nowrap}
+  .blue .alias{color:var(--blue)}
+  .orange .alias{color:var(--orange)}
+  .name{font-size:10px;opacity:.7;margin-top:1px}
+
+  .area{
+    font-size:22px;font-weight:900;line-height:1;margin-top:2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .blue .area{color:var(--blue);filter:drop-shadow(0 0 6px rgba(0,212,255,.6))}
+  .orange .area{color:var(--orange);filter:drop-shadow(0 0 6px rgba(255,138,0,.6))}
+  .area::after{content:'%';font-size:11px;margin-left:2px;opacity:.85}
+
+  .metrics{margin-top:2px;font-size:9.5px;opacity:.85;display:flex;gap:6px;flex-wrap:wrap}
+  .orange .metrics{justify-content:flex-end}
+  .metrics span b{font-weight:900;color:#fff}
+
+  /* center title strip */
+  .center-top{
+    position:absolute;top:8px;left:50%;transform:translateX(-50%);
+    z-index:6;text-align:center;pointer-events:none;
+  }
+  .title{font-size:10px;letter-spacing:.28em;opacity:.85;font-weight:800}
+  .phase{font-size:9px;letter-spacing:.2em;color:#fff;opacity:.7;margin-top:2px}
+  .timer{
+    font-size:18px;font-weight:900;line-height:1;margin-top:1px;
+    color:#fff;font-variant-numeric:tabular-nums;
+    text-shadow:0 0 10px rgba(255,255,255,.5)
+  }
+
+  /* bottom: chart + boundary */
+  .chartwrap{
+    width:100%;
+    background:rgba(0,0,0,.55);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:10px;padding:8px 10px;
+  }
+  .chartwrap .ch-title{font-size:10px;letter-spacing:.22em;opacity:.7;font-weight:800;display:flex;justify-content:space-between}
+  #chart{width:100%;height:60px;display:block;margin-top:4px}
+
+  /* ----- intro layers ----- */
+  .layer{position:absolute;inset:0;z-index:30;pointer-events:none}
+  .fighters{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:0 20px;height:100%}
+  .fighter{
+    width:100%;max-width:88%;
+    padding:16px 18px;border-radius:14px;
+    background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.08);
+    transform:translateX(-110%);
+    opacity:0;transition:transform .65s ease,opacity .65s ease;
+  }
+  .fighter.right{transform:translateX(110%)}
+  .fighter.show{transform:translateX(0);opacity:1}
+  .fighter.blue{border-color:rgba(0,212,255,.55);box-shadow:0 0 30px rgba(0,212,255,.25)}
+  .fighter.orange{border-color:rgba(255,138,0,.55);box-shadow:0 0 30px rgba(255,138,0,.25)}
+  .f-tag{font-size:11px;letter-spacing:.22em;opacity:.75;font-weight:700}
+  .f-alias{font-size:clamp(20px,6vw,34px);font-weight:900;line-height:1.05;margin-top:4px;white-space:nowrap}
+  .blue .f-alias{color:var(--blue);text-shadow:0 0 14px rgba(0,212,255,.6)}
+  .orange .f-alias{color:var(--orange);text-shadow:0 0 14px rgba(255,138,0,.6)}
+  .f-name{font-size:13px;opacity:.8;font-weight:700;margin-top:2px}
+  .f-feat{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+  .f-feat span{font-size:10.5px;font-weight:800;padding:3px 7px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+
+  .vs{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.4);
+    font-size:54px;font-weight:900;letter-spacing:.06em;
+    color:#fff;opacity:0;transition:transform .5s cubic-bezier(.3,1.6,.4,1),opacity .5s ease;
+    text-shadow:0 0 18px rgba(255,255,255,.7),0 0 30px rgba(0,212,255,.6),0 0 30px rgba(255,138,0,.6)
+  }
+  .vs.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+  .rules{
+    position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;
+    background:rgba(0,0,0,.72);backdrop-filter:blur(2px);
+    opacity:0;transition:opacity .4s ease;z-index:31
+  }
+  .rules.show{opacity:1}
+  .rule-q{font-size:14px;letter-spacing:.22em;opacity:.85}
+  .rule-main{font-size:clamp(56px,18vw,120px);font-weight:900;line-height:1;color:#fff;filter:drop-shadow(0 0 12px rgba(255,255,255,.6))}
+  .rule-sub{font-size:15px;font-weight:800;opacity:.95}
+  .rule-cap{font-size:11px;letter-spacing:.2em;opacity:.7;margin-top:6px}
+
+  .countdown{
+    position:absolute;inset:0;display:grid;place-items:center;z-index:32;pointer-events:none;
+  }
+  .cd{
+    font-size:140px;font-weight:900;color:#fff;
+    text-shadow:0 0 30px rgba(255,255,255,.6);
+    opacity:0;transform:scale(.4);
+  }
+  .cd.show{animation:cdPop .85s ease forwards}
+  @keyframes cdPop{
+    0%{opacity:0;transform:scale(.4)}
+    25%{opacity:1;transform:scale(1.05)}
+    80%{opacity:1;transform:scale(1)}
+    100%{opacity:0;transform:scale(1.4)}
+  }
+
+  /* reversal banner */
+  .reversal{
+    position:absolute;top:34%;left:50%;transform:translate(-50%,-50%) scale(.6);
+    font-size:30px;font-weight:900;letter-spacing:.14em;
+    background:linear-gradient(90deg,var(--blue),#fff,var(--orange));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    text-shadow:0 0 18px rgba(255,255,255,.4);
+    opacity:0;z-index:8;pointer-events:none;
+    border:2px solid rgba(255,255,255,.7);border-radius:10px;padding:8px 14px;
+    -webkit-text-fill-color:transparent;
+    backdrop-filter:blur(2px);
+  }
+  .reversal.show{animation:revPop 1.4s ease forwards}
+  @keyframes revPop{
+    0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}
+    25%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}
+    70%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+    100%{opacity:0;transform:translate(-50%,-50%) scale(1.2)}
+  }
+
+  /* full-screen flash overlay (phase/reversal events) */
+  #flash{
+    position:absolute;inset:0;z-index:9;pointer-events:none;
+    background:transparent;opacity:0;mix-blend-mode:screen;
+  }
+  #flash.on{animation:flashFade .5s ease forwards}
+  @keyframes flashFade{
+    0%{opacity:0}
+    18%{opacity:1}
+    100%{opacity:0}
+  }
+  /* phaseLabel highlight on change */
+  .phase.hilite{animation:phaseHi 1.2s ease}
+  @keyframes phaseHi{
+    0%{color:#fff;text-shadow:0 0 10px #fff;opacity:1}
+    100%{color:#fff;text-shadow:none;opacity:.7}
+  }
+  /* area number flip when leader changes */
+  .area.flip{animation:areaFlip .6s ease}
+  @keyframes areaFlip{
+    0%{transform:scale(1)}
+    40%{transform:scale(1.45);filter:brightness(1.4)}
+    100%{transform:scale(1)}
+  }
+
+  /* winner overlay */
+  .winner{
+    position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;
+    justify-content:center;align-items:center;gap:8px;
+    background:rgba(0,0,0,.55);backdrop-filter:blur(4px);
+    opacity:0;pointer-events:none;transition:opacity .6s ease;
+  }
+  .winner.show{opacity:1}
+  .winner .w-tag{font-size:13px;letter-spacing:.32em;opacity:.85}
+  .winner .w-name{font-size:46px;font-weight:900;line-height:1;text-shadow:0 0 24px currentColor}
+  .winner .w-score{font-size:18px;font-weight:800;margin-top:4px;opacity:.9}
+  .winner .w-cta{margin-top:14px;font-size:12px;letter-spacing:.2em;opacity:.85;text-align:center;line-height:1.5}
+  .winner.blue .w-name{color:var(--blue)}
+  .winner.orange .w-name{color:var(--orange)}
+
+  /* avatars (pump origin markers) */
+  .avatar{
+    position:absolute;z-index:6;pointer-events:none;
+    width:38px;height:38px;margin-left:-19px;margin-top:-19px;
+    transition: none;
+    display:flex;flex-direction:column;align-items:center;
+  }
+  .av-dot{
+    width:22px;height:22px;border-radius:50%;
+    border:2px solid #fff;
+    box-shadow:0 0 18px currentColor, 0 0 6px #fff inset;
+    animation: avPulse 0.9s ease-in-out infinite;
+  }
+  .avatar.blue .av-dot{background:radial-gradient(circle at 35% 30%, #aaf3ff, var(--blue));color:var(--blue)}
+  .avatar.orange .av-dot{background:radial-gradient(circle at 35% 30%, #ffd2a1, var(--orange));color:var(--orange)}
+  .av-label{font-size:9px;font-weight:900;letter-spacing:.14em;margin-top:2px;text-shadow:0 0 6px #000,0 0 2px #000}
+  .avatar.blue .av-label{color:var(--blue)}
+  .avatar.orange .av-label{color:var(--orange)}
+  .avatar .av-thinking{
+    position:absolute;inset:-7px;border-radius:50%;
+    border:2px dashed currentColor;border-bottom-color:transparent;border-left-color:transparent;
+    opacity:0;animation:none;
+  }
+  .avatar.thinking .av-thinking{opacity:.9;animation:thinkSpin 0.7s linear infinite}
+  @keyframes thinkSpin{to{transform:rotate(360deg)}}
+  .avatar.blue .av-thinking{color:var(--blue)}
+  .avatar.orange .av-thinking{color:var(--orange)}
+
+  /* target reticle */
+  .reticle{
+    position:absolute;width:24px;height:24px;margin-left:-12px;margin-top:-12px;
+    border:2px solid currentColor;border-radius:50%;
+    z-index:5;pointer-events:none;
+    opacity:0;transition:left .4s ease,top .4s ease,opacity .3s ease;
+  }
+  .reticle.show{opacity:.85;animation:reticlePulse 1.1s ease-in-out infinite}
+  .reticle.blue{color:var(--blue);box-shadow:0 0 12px currentColor}
+  .reticle.orange{color:var(--orange);box-shadow:0 0 12px currentColor}
+  .reticle::before,.reticle::after{
+    content:'';position:absolute;background:currentColor;
+  }
+  .reticle::before{left:50%;top:-6px;width:2px;height:8px;margin-left:-1px}
+  .reticle::after{left:-6px;top:50%;height:2px;width:8px;margin-top:-1px}
+  @keyframes reticlePulse{
+    0%,100%{transform:scale(1);opacity:.85}
+    50%{transform:scale(1.25);opacity:.5}
+  }
+
+  .avatar.dead .av-dot{animation:none;opacity:.3;filter:grayscale(1)}
+  /* ultimate charges in HUD */
+  .ults{margin-top:3px;display:flex;gap:3px}
+  .orange .ults{justify-content:flex-end}
+  .ult{
+    width:10px;height:10px;border-radius:50%;
+    border:1.5px solid currentColor;
+    box-shadow:0 0 6px currentColor;
+    background:currentColor;opacity:.9;
+  }
+  .ult.spent{background:transparent;opacity:.25;box-shadow:none}
+  .blue .ult{color:var(--blue)}
+  .orange .ult{color:var(--orange)}
+
+  /* ultimate banner */
+  .ult-banner{
+    position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) scale(.4);
+    font-size:46px;font-weight:900;letter-spacing:.14em;
+    text-shadow:0 0 24px currentColor,0 0 8px #fff;
+    opacity:0;z-index:11;pointer-events:none;
+    -webkit-text-stroke: 1px #fff;
+  }
+  .ult-banner.blue{color:var(--blue)}
+  .ult-banner.orange{color:var(--orange)}
+  .ult-banner.show{animation:ultPop 1.0s ease forwards}
+  @keyframes ultPop{
+    0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}
+    25%{opacity:1;transform:translate(-50%,-50%) scale(1.2)}
+    75%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+    100%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}
+  }
+
+  /* screen shake */
+  @keyframes shake{
+    0%,100%{transform:translate(0,0)}
+    20%{transform:translate(-4px,3px)}
+    40%{transform:translate(3px,-4px)}
+    60%{transform:translate(-3px,-3px)}
+    80%{transform:translate(4px,2px)}
+  }
+  #app.shake{animation:shake .5s ease}
+
+  .avatar.dead::after{
+    content:'SPLAT';position:absolute;top:-8px;left:50%;transform:translateX(-50%);
+    font-size:10px;font-weight:900;letter-spacing:.18em;
+    color:#fff;background:rgba(255,40,40,.85);padding:2px 6px;border-radius:4px;
+    text-shadow:0 0 4px #000;white-space:nowrap;
+  }
+  @keyframes avPulse{
+    0%,100%{transform:scale(1);filter:brightness(1)}
+    50%{transform:scale(1.18);filter:brightness(1.35)}
+  }
+  /* shooting ray from avatar */
+  .av-ray{
+    position:absolute;left:11px;top:11px;width:2px;
+    background:currentColor;transform-origin:1px 1px;
+    box-shadow:0 0 10px currentColor;
+    opacity:.85;border-radius:2px;
+  }
+
+  /* think log */
+  .thinklog{
+    position:absolute;left:8px;right:8px;
+    top:54%;
+    z-index:4;font-size:10.5px;font-weight:700;
+    display:flex;justify-content:space-between;gap:8px;pointer-events:none;
+  }
+  .tl{
+    flex:1;max-width:46%;
+    padding:6px 8px;border-radius:8px;
+    background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.08);
+    opacity:0;transition:opacity .4s ease;
+    line-height:1.3;
+    min-height:40px;
+  }
+  .tl.thinking{border-style:dashed;animation:tlPulse 1.2s ease-in-out infinite}
+  @keyframes tlPulse{
+    0%,100%{box-shadow:0 0 0 rgba(255,255,255,0)}
+    50%{box-shadow:0 0 14px rgba(255,255,255,.25)}
+  }
+  .tl .meta{
+    font-size:8.5px;letter-spacing:.1em;opacity:.65;margin-top:2px;font-weight:700;
+    font-variant-numeric: tabular-nums;
+  }
+  .tl-text{font-weight:800}
+  .tl-cursor{display:inline-block;width:6px;background:currentColor;margin-left:1px;animation:blink .6s steps(2) infinite;height:.95em;vertical-align:-2px;opacity:.7}
+  @keyframes blink{50%{opacity:0}}
+  .tl.show{opacity:1}
+  .tl.blue{color:#cdf6ff;border-color:rgba(0,212,255,.35)}
+  .tl.orange{color:#ffe1bd;border-color:rgba(255,138,0,.35);text-align:right}
+  .tl .lab{font-size:9px;letter-spacing:.2em;opacity:.7;display:block;margin-bottom:1px}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="bg"></canvas>
+  <canvas id="fx"></canvas>
+
+  <!-- intro layer -->
+  <div class="layer" id="intro">
+    <div class="fighters">
+      <div class="fighter blue" id="f1">
+        <div class="f-tag">PLAYER · BLUE</div>
+        <div class="f-alias">長射程・チャージャー</div>
+        <div class="f-name">Claude Code "ハイプレッシャー"</div>
+        <div class="f-feat"><span>遠距離直線</span><span>境界突破</span><span>速度優先</span></div>
+      </div>
+      <div class="vs" id="vs">VS</div>
+      <div class="fighter orange right" id="f2">
+        <div class="f-tag">PLAYER · ORANGE</div>
+        <div class="f-alias">広範囲・ローラー</div>
+        <div class="f-name">Codex "ヴォルテックス"</div>
+        <div class="f-feat"><span>近接広範囲</span><span>面取り</span><span>均等塗り</span></div>
+      </div>
+    </div>
+    <div class="rules" id="rules">
+      <div class="rule-q">液体陣取り</div>
+      <div class="rule-main">45<span style="font-size:.4em">s</span></div>
+      <div class="rule-sub">占領面積で勝敗が決まる</div>
+      <div class="rule-cap">PUMP · VORTEX · WALL</div>
+    </div>
+    <div class="countdown"><div class="cd" id="cd">3</div></div>
+  </div>
+
+  <!-- HUD -->
+  <div class="hud top">
+    <div class="side blue">
+      <div class="tag">CLAUDE / BLUE</div>
+      <div class="alias">チャージャー</div>
+      <div class="area" id="bArea">50</div>
+      <div class="metrics">
+        <span>SPLAT <b id="bSplat">0</b></span>
+      </div>
+      <div class="ults" id="bUlts"><div class="ult"></div><div class="ult"></div></div>
+    </div>
+    <div class="side orange">
+      <div class="tag">CODEX / ORANGE</div>
+      <div class="alias">ローラー</div>
+      <div class="area" id="oArea">50</div>
+      <div class="metrics">
+        <span>SPLAT <b id="oSplat">0</b></span>
+      </div>
+      <div class="ults" id="oUlts"><div class="ult"></div><div class="ult"></div></div>
+    </div>
+  </div>
+
+  <div class="center-top">
+    <div class="title">LIQUID · TERRITORY · WAR<span id="liveBadge" style="display:none;margin-left:6px;color:#ff4080;font-weight:900">● LIVE</span></div>
+    <div class="timer" id="timer">45.0</div>
+    <div class="phase" id="phaseLabel">PHASE 1 — OPENING</div>
+  </div>
+
+  <div id="flash"></div>
+  <div class="ult-banner blue" id="ultBannerBlue">CANNON !!</div>
+  <div class="ult-banner orange" id="ultBannerOrange">TORNADO !!</div>
+
+  <div class="avatar blue" id="avBlue" style="left:50%;top:88%"><div class="av-thinking"></div><div class="av-dot"></div><div class="av-label">CLAUDE</div></div>
+  <div class="avatar orange" id="avOrange" style="left:50%;top:12%"><div class="av-thinking"></div><div class="av-dot"></div><div class="av-label">CODEX</div></div>
+  <div class="reticle blue" id="rcBlue"></div>
+  <div class="reticle orange" id="rcOrange"></div>
+
+  <div class="thinklog">
+    <div class="tl blue" id="tlBlue">
+      <span class="lab">CLAUDE / 思考</span>
+      <div class="tl-text"><span id="tlBlueTxt">起動中</span><span class="tl-cursor"></span></div>
+      <div class="meta" id="tlBlueMeta">DECISION 0 · idle</div>
+    </div>
+    <div class="tl orange" id="tlOrange">
+      <span class="lab">CODEX / 思考</span>
+      <div class="tl-text"><span id="tlOrangeTxt">起動中</span><span class="tl-cursor"></span></div>
+      <div class="meta" id="tlOrangeMeta">DECISION 0 · idle</div>
+    </div>
+  </div>
+
+  <div class="hud bot">
+    <div class="chartwrap">
+      <div class="ch-title"><span>OCCUPATION · TIMELINE</span><span id="chMeta">境界長 0 · 逆転 0</span></div>
+      <canvas id="chart"></canvas>
+    </div>
+  </div>
+
+  <div class="winner" id="winner">
+    <div class="w-tag" id="wTag">WINNER</div>
+    <div class="w-name" id="wName">CLAUDE</div>
+    <div class="w-score" id="wScore">62% — 38%</div>
+    <div class="w-cta">どっち派？コメントで教えて<br/>👍 BLUE / 🧡 ORANGE</div>
+  </div>
+</div>
+
+<script>
+/* ===========================================================
+   Liquid Territory War — fluid grid battle
+   45s match: PUMP → VORTEX → HIGH-PRESSURE → FINISH
+   =========================================================== */
+
+(() => {
+  const app = document.getElementById('app');
+  const bg  = document.getElementById('bg');
+  const fx  = document.getElementById('fx');
+  const ctxB = bg.getContext('2d');
+  const ctxF = fx.getContext('2d');
+
+  // ---- grid -------------------------------------------------
+  const COLS = 36, ROWS = 64;        // 9:16
+  const CELL = 1;                    // logical; scaled via canvas
+  let W=0,H=0;
+
+  // fields
+  const N = COLS*ROWS;
+  const dBlue = new Float32Array(N);
+  const dOran = new Float32Array(N);
+  const vx    = new Float32Array(N);
+  const vy    = new Float32Array(N);
+  const tmp   = new Float32Array(N); // scratch
+  const tmp2  = new Float32Array(N);
+  const wall  = new Uint8Array(N);   // 1 = blocked
+
+  const IDX = (x,y)=> y*COLS + x;
+
+  function resize(){
+    const r = app.getBoundingClientRect();
+    W = r.width; H = r.height;
+    for (const c of [bg,fx]){
+      c.width  = Math.floor(W * devicePixelRatio);
+      c.height = Math.floor(H * devicePixelRatio);
+      c.style.width = W+'px';
+      c.style.height = H+'px';
+      c.getContext('2d').setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+    }
+  }
+  window.addEventListener('resize', resize);
+
+  // ---- init: completely black, only tiny home bases ----
+  const HOME_BLUE = { x: Math.floor(COLS/2), y: ROWS-8 };   // Claude bottom
+  const HOME_ORAN = { x: Math.floor(COLS/2), y: 7 };        // Codex top
+  function initField(){
+    dBlue.fill(0); dOran.fill(0); vx.fill(0); vy.fill(0); wall.fill(0);
+    // small seed at each home (3x3)
+    for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++){
+      dBlue[IDX(HOME_BLUE.x+dx, HOME_BLUE.y+dy)] = 0.7;
+      dOran[IDX(HOME_ORAN.x+dx, HOME_ORAN.y+dy)] = 0.7;
+    }
+  }
+
+  // continuously emit from home bases (so something always flows)
+  function emitHomeBases(){
+    pump({x:HOME_BLUE.x, y:HOME_BLUE.y, dx:0, dy:-1.0, strength:1.4, side:'blue',   radius:3});
+    pump({x:HOME_ORAN.x, y:HOME_ORAN.y, dx:0, dy: 1.0, strength:1.4, side:'orange', radius:3});
+  }
+
+  // ---- physics --------------------------------------------
+  function diffuse(arr, k){
+    // simple gauss-seidel-ish 1 iter
+    for (let y=1;y<ROWS-1;y++){
+      for (let x=1;x<COLS-1;x++){
+        const i = IDX(x,y);
+        if (wall[i]) continue;
+        const s = arr[i-1]+arr[i+1]+arr[i-COLS]+arr[i+COLS];
+        tmp[i] = (arr[i] + k*s) / (1 + 4*k);
+      }
+    }
+    for (let i=0;i<N;i++) if (!wall[i]) arr[i] = tmp[i];
+  }
+
+  function advect(arr, dt){
+    for (let y=1;y<ROWS-1;y++){
+      for (let x=1;x<COLS-1;x++){
+        const i = IDX(x,y);
+        if (wall[i]){ tmp[i]=0; continue; }
+        let px = x - dt*vx[i];
+        let py = y - dt*vy[i];
+        if (px<0.5) px=0.5; if (px>COLS-1.5) px=COLS-1.5;
+        if (py<0.5) py=0.5; if (py>ROWS-1.5) py=ROWS-1.5;
+        const x0=Math.floor(px), y0=Math.floor(py);
+        const sx=px-x0, sy=py-y0;
+        const a = arr[IDX(x0,y0)]*(1-sx)*(1-sy)
+                + arr[IDX(x0+1,y0)]*sx*(1-sy)
+                + arr[IDX(x0,y0+1)]*(1-sx)*sy
+                + arr[IDX(x0+1,y0+1)]*sx*sy;
+        tmp[i] = a;
+      }
+    }
+    for (let i=0;i<N;i++) if (!wall[i]) arr[i] = tmp[i];
+  }
+
+  function advectVel(dt){
+    for (let y=1;y<ROWS-1;y++){
+      for (let x=1;x<COLS-1;x++){
+        const i = IDX(x,y);
+        if (wall[i]){ tmp[i]=0;tmp2[i]=0; continue; }
+        let px = x - dt*vx[i];
+        let py = y - dt*vy[i];
+        if (px<0.5) px=0.5; if (px>COLS-1.5) px=COLS-1.5;
+        if (py<0.5) py=0.5; if (py>ROWS-1.5) py=ROWS-1.5;
+        const x0=Math.floor(px), y0=Math.floor(py);
+        const sx=px-x0, sy=py-y0;
+        const ax = vx[IDX(x0,y0)]*(1-sx)*(1-sy)+vx[IDX(x0+1,y0)]*sx*(1-sy)
+                 + vx[IDX(x0,y0+1)]*(1-sx)*sy+vx[IDX(x0+1,y0+1)]*sx*sy;
+        const ay = vy[IDX(x0,y0)]*(1-sx)*(1-sy)+vy[IDX(x0+1,y0)]*sx*(1-sy)
+                 + vy[IDX(x0,y0+1)]*(1-sx)*sy+vy[IDX(x0+1,y0+1)]*sx*sy;
+        tmp[i]=ax; tmp2[i]=ay;
+      }
+    }
+    for (let i=0;i<N;i++){ if(!wall[i]){vx[i]=tmp[i]*0.994; vy[i]=tmp2[i]*0.994;} else {vx[i]=0;vy[i]=0;} }
+  }
+
+  // boundary reflect
+  function applyBounds(){
+    for (let x=0;x<COLS;x++){
+      vy[IDX(x,0)] = Math.max(0, vy[IDX(x,0)]);
+      vy[IDX(x,ROWS-1)] = Math.min(0, vy[IDX(x,ROWS-1)]);
+    }
+    for (let y=0;y<ROWS;y++){
+      vx[IDX(0,y)] = Math.max(0, vx[IDX(0,y)]);
+      vx[IDX(COLS-1,y)] = Math.min(0, vx[IDX(COLS-1,y)]);
+    }
+  }
+
+  // ----- action emitters (pump / vortex / wall) ------------
+  function pump(action){
+    const {x,y,dx,dy,strength,side,radius} = action;
+    const r2 = radius*radius;
+    for (let yy=Math.max(1,y-radius); yy<Math.min(ROWS-1,y+radius); yy++){
+      for (let xx=Math.max(1,x-radius); xx<Math.min(COLS-1,x+radius); xx++){
+        const d2 = (xx-x)**2 + (yy-y)**2;
+        if (d2>r2) continue;
+        const i = IDX(xx,yy);
+        if (wall[i]) continue;
+        const fall = 1 - d2/r2;
+        vx[i] += dx * strength * fall;
+        vy[i] += dy * strength * fall;
+        if (side==='blue'){
+          dBlue[i] = Math.min(1, dBlue[i] + 0.10*strength*fall);
+          dOran[i] = Math.max(0, dOran[i] - 0.10*strength*fall);
+        } else {
+          dOran[i] = Math.min(1, dOran[i] + 0.10*strength*fall);
+          dBlue[i] = Math.max(0, dBlue[i] - 0.10*strength*fall);
+        }
+      }
+    }
+  }
+
+  function vortex(action){
+    const {x,y,sign,strength,radius} = action;
+    const r2 = radius*radius;
+    for (let yy=Math.max(1,y-radius); yy<Math.min(ROWS-1,y+radius); yy++){
+      for (let xx=Math.max(1,x-radius); xx<Math.min(COLS-1,x+radius); xx++){
+        const ddx = xx-x, ddy = yy-y;
+        const d2 = ddx*ddx+ddy*ddy;
+        if (d2>r2 || d2<0.5) continue;
+        const i = IDX(xx,yy);
+        if (wall[i]) continue;
+        const fall = 1 - d2/r2;
+        // perpendicular vector
+        vx[i] += -ddy * sign * strength * fall * 0.5;
+        vy[i] +=  ddx * sign * strength * fall * 0.5;
+      }
+    }
+  }
+
+  function placeWall(action){
+    const {x,y,w,h} = action;
+    for (let yy=Math.max(1,y); yy<Math.min(ROWS-1,y+h); yy++){
+      for (let xx=Math.max(1,x); xx<Math.min(COLS-1,x+w); xx++){
+        wall[IDX(xx,yy)] = 1;
+        // clear nearby density a bit
+        dBlue[IDX(xx,yy)] = 0; dOran[IDX(xx,yy)] = 0;
+        vx[IDX(xx,yy)]=0; vy[IDX(xx,yy)]=0;
+      }
+    }
+  }
+
+  // ----- analysis -------------------------------------------
+  function analyze(){
+    let blueOwn=0, oranOwn=0, total=0;
+    let boundary=0;
+    let vsum=0, psum=0; let vcountB=0, pcountB=0;
+    let vsumO=0, psumO=0; let vcountO=0, pcountO=0;
+    for (let y=0;y<ROWS;y++){
+      for (let x=0;x<COLS;x++){
+        const i = IDX(x,y);
+        if (wall[i]) continue;
+        const b = dBlue[i], o = dOran[i];
+        // ignore essentially-empty cells (no liquid yet)
+        if (b < 0.02 && o < 0.02) { continue; }
+        total++;
+        const isB = b > o;
+        if (isB) blueOwn++; else oranOwn++;
+        // boundary: neighbor opposite owner
+        if (x<COLS-1){
+          const j = i+1;
+          if (!wall[j]){
+            const isBj = dBlue[j] > dOran[j];
+            if (isBj !== isB) boundary++;
+          }
+        }
+        if (y<ROWS-1){
+          const j = i+COLS;
+          if (!wall[j]){
+            const isBj = dBlue[j] > dOran[j];
+            if (isBj !== isB) boundary++;
+          }
+        }
+        const sp = Math.sqrt(vx[i]*vx[i]+vy[i]*vy[i]);
+        if (isB){ vsum+=sp; vcountB++; psum+=b; pcountB++; }
+        else    { vsumO+=sp; vcountO++; psumO+=o; pcountO++; }
+      }
+    }
+    return {
+      blueOwn, oranOwn, total, boundary,
+      blueVel: vcountB ? vsum/vcountB : 0,
+      oranVel: vcountO ? vsumO/vcountO : 0,
+      bluePres: pcountB ? psum/pcountB : 0,
+      oranPres: pcountO ? psumO/pcountO : 0,
+    };
+  }
+
+  // ===========================================================
+  //  AI BOTS — return high-level plan; one of:
+  //   {type:'pump', x,y, dx,dy, strength, side, radius}
+  //   {type:'vortex', x,y, sign, strength, radius}
+  //   {type:'wall', x,y, w,h}
+  //  Bots see compressed observation (no internals).
+  // ===========================================================
+  function observe(side){
+    // 6x10 down-sampled occupation map + own/enemy mass + boundary line
+    const cellsX=6, cellsY=10;
+    const cw = COLS/cellsX, ch=ROWS/cellsY;
+    const map = [];
+    for (let cy=0; cy<cellsY; cy++){
+      const row=[];
+      for (let cx=0; cx<cellsX; cx++){
+        let b=0,o=0,n=0;
+        const x0=Math.floor(cx*cw),x1=Math.floor((cx+1)*cw);
+        const y0=Math.floor(cy*ch),y1=Math.floor((cy+1)*ch);
+        for (let y=y0;y<y1;y++) for (let x=x0;x<x1;x++){
+          const i=IDX(x,y); if(wall[i])continue;
+          b+=dBlue[i]; o+=dOran[i]; n++;
+        }
+        row.push({b:b/n,o:o/n});
+      }
+      map.push(row);
+    }
+    return {side,map,cellsX,cellsY,cw,ch};
+  }
+
+  // ---- Live mode (real LLM via /api/plan) ----
+  const LIVE_MODE = new URLSearchParams(location.search).has('live');
+  const LIVE_INTERVAL_SEC = 6.0;  // CLI call cadence (claude/codex spawns ~5–15s)
+  const LIVE_TIMEOUT_MS = 25000;
+
+  async function fetchLivePlan(bot, phase){
+    if (bot._inflight) return null;
+    bot._inflight = true;
+    setThinking(bot, true);
+    const ac = new AbortController();
+    const to = setTimeout(()=>ac.abort(), LIVE_TIMEOUT_MS);
+    try {
+      const obs = observe(bot.side);
+      const enemyPos = bot.enemy ? bot.enemy.pos : {x:0,y:0};
+      const r = await fetch('/api/plan', {
+        method:'POST',
+        headers:{'content-type':'application/json'},
+        signal: ac.signal,
+        body: JSON.stringify({
+          side: bot.side, phase,
+          pos: { x: bot.pos.x, y: bot.pos.y },
+          hp: bot.hp, enemyPos,
+          observation: obs.map,
+        }),
+      });
+      if (!r.ok) throw new Error('http '+r.status);
+      const j = await r.json();
+      typewrite(bot, j.log || bot.lastLog || '…');
+      bot.lastLog = j.log || bot.lastLog;
+      bot.lastLatency = j.latency_ms || 0;
+      bot.lastCli = j.cli || '';
+      bot.decisionCount = (bot.decisionCount||0) + 1;
+      return { x: j.x, y: j.y };
+    } catch (e){
+      console.warn('[live]', bot.side, e.message);
+      return null;
+    } finally {
+      clearTimeout(to);
+      bot._inflight = false;
+      setThinking(bot, false);
+    }
+  }
+
+  function setThinking(bot, on){
+    const id = bot.side==='blue' ? 'avBlue' : 'avOrange';
+    const tlId = bot.side==='blue' ? 'tlBlue' : 'tlOrange';
+    document.getElementById(id).classList.toggle('thinking', on);
+    document.getElementById(tlId).classList.toggle('thinking', on);
+    if (on){
+      const txt = bot.side==='blue' ? 'tlBlueTxt' : 'tlOrangeTxt';
+      document.getElementById(txt).textContent = '考え中…';
+    }
+  }
+
+  // Typewriter effect for thinking logs
+  function typewrite(bot, text){
+    const id = bot.side==='blue' ? 'tlBlueTxt' : 'tlOrangeTxt';
+    const el = document.getElementById(id);
+    if (bot._typeTimer) clearInterval(bot._typeTimer);
+    el.textContent = '';
+    let i = 0;
+    bot._typeTimer = setInterval(()=>{
+      el.textContent = text.slice(0, ++i);
+      if (i >= text.length){ clearInterval(bot._typeTimer); bot._typeTimer = null; }
+    }, 38);
+  }
+
+  // ----- Splatoon-style continuous painter bots -----
+  // Each bot has pos & target. update(dt) moves smoothly and stamps paint along trail.
+  // plan() picks a new target periodically.
+  function makeBot(opts){
+    return {
+      name:opts.name, side:opts.side, color:opts.color,
+      home:{x:opts.x, y:opts.y},
+      pos:{x:opts.x, y:opts.y},
+      target:{x:opts.x, y:opts.y},
+      lastDir:{x:0, y: opts.side==='blue'? -1 : 1},
+      speed: opts.speed,
+      weapon: opts.weapon,
+      strategyCounter:0,
+      lastLog:'',
+      nextPlan:0,
+      alive:true,
+      deadUntil:0,
+      splatCount:0,
+      hp:1.0,
+      enemy:null,         // set after creation
+      lastHitTs:0,
+      pickTarget:opts.pickTarget,
+      damage(amount, elapsed){
+        if (!this.alive) return;
+        this.hp -= amount;
+        this.lastHitTs = elapsed;
+        if (this.hp <= 0){
+          this.alive = false;
+          this.deadUntil = elapsed + 1.5;
+          this.splatCount++;
+          this.lastLog = '攻撃を受けて撃破！リスポーン中…';
+        }
+      },
+      tickAlive(dt, elapsed){
+        if (!this.alive){
+          if (elapsed >= this.deadUntil){
+            this.alive = true;
+            this.hp = 1.0;
+            this.pos.x = this.home.x;
+            this.pos.y = this.home.y;
+            this.target.x = this.home.x;
+            this.target.y = this.home.y;
+            this.nextPlan = 0;
+          }
+          return;
+        }
+        // recover HP slowly if not recently hit
+        if (elapsed - this.lastHitTs > 0.4){
+          this.hp = Math.min(1.0, this.hp + dt*0.25);
+        }
+      },
+      update(dt, phase){
+        if (!this.alive) return;
+        const dx = this.target.x - this.pos.x;
+        const dy = this.target.y - this.pos.y;
+        const dist = Math.hypot(dx,dy);
+        const step = this.speed * dt * (phase>=2 ? 1.4 : phase>=1 ? 1.15 : 1.0);
+        if (dist > 0.001){
+          const m = Math.min(step, dist);
+          this.pos.x += dx/dist * m;
+          this.pos.y += dy/dist * m;
+          this.lastDir.x = dx/dist;
+          this.lastDir.y = dy/dist;
+        }
+        const sBase = phase>=2 ? 3.4 : phase>=1 ? 2.6 : 2.0;
+
+        if (this.weapon === 'charger'){
+          const reach = 10;
+          const radius = 2;
+          const dirx = this.lastDir.x, diry = this.lastDir.y;
+          for (let k=1; k<=5; k++){
+            const t = k/5 * reach;
+            const px = this.pos.x + dirx*t;
+            const py = this.pos.y + diry*t;
+            pump({
+              x: Math.round(px), y: Math.round(py),
+              dx: dirx*0.9, dy: diry*0.9,
+              strength: sBase * dt * 24 * (1 - k*0.10),
+              side: this.side, radius,
+            });
+            // damage if shot point overlaps enemy
+            if (this.enemy && this.enemy.alive){
+              const ed = Math.hypot(px - this.enemy.pos.x, py - this.enemy.pos.y);
+              if (ed < radius + 0.8){
+                this.enemy.damage(dt * 1.1, window.__elapsed||0);
+              }
+            }
+          }
+        } else {
+          const radius = 4;
+          pump({
+            x: Math.round(this.pos.x), y: Math.round(this.pos.y),
+            dx: this.lastDir.x * 0.4, dy: this.lastDir.y * 0.4,
+            strength: sBase * dt * 13,
+            side: this.side, radius,
+          });
+          if (this.enemy && this.enemy.alive){
+            const ed = Math.hypot(this.pos.x - this.enemy.pos.x, this.pos.y - this.enemy.pos.y);
+            if (ed < radius + 0.5){
+              this.enemy.damage(dt * 1.3, window.__elapsed||0);
+            }
+          }
+        }
+      }
+    };
+  }
+
+  // ----- target pickers (called every ~1.8s by each bot) -----
+  function pickClaudeTarget(obs, phase){
+    this.strategyCounter++;
+    // weight modes by phase: attack-heavy for Claude
+    const r = Math.random();
+    let mode;
+    if (phase>=2) mode = r<0.55?'front': r<0.8?'flank':'raid';
+    else if (phase>=1) mode = r<0.45?'front': r<0.7?'flank': r<0.9?'raid':'consol';
+    else mode = r<0.5?'front': r<0.8?'flank':'consol';
+
+    if (mode==='front'){
+      // pick cell along boundary with most enemy density
+      let best={s:-1,x:0,y:0};
+      for (let cy=1; cy<obs.cellsY-1; cy++){
+        for (let cx=0; cx<obs.cellsX; cx++){
+          const c = obs.map[cy][cx];
+          const below = obs.map[cy+1]?.[cx] || c;
+          const isBoundary = (c.b>c.o) !== (below.b>below.o);
+          const enemy = c.o - c.b;
+          const s = enemy + (isBoundary?0.3:0);
+          if (s>best.s) best={s,x:cx,y:cy};
+        }
+      }
+      this.lastLog = '前線へ：敵濃度の濃い箇所へ突撃';
+      return {x: (best.x+0.5)*obs.cw, y:(best.y+0.5)*obs.ch};
+    }
+    if (mode==='flank'){
+      const left = Math.random()<0.5;
+      const cx = left ? Math.random()*1.5 : obs.cellsX-1 - Math.random()*1.5;
+      const cy = 1 + Math.random()*5;
+      this.lastLog = (left?'左':'右')+'翼から回り込み';
+      return {x:(cx+0.5)*obs.cw, y:(cy+0.5)*obs.ch};
+    }
+    if (mode==='raid'){
+      const cx = Math.random()*obs.cellsX;
+      const cy = 1 + Math.random()*2; // deep into enemy near top home
+      this.lastLog = '敵後方へ強襲、再生を妨害';
+      return {x:(cx+0.5)*obs.cw, y:(cy+0.5)*obs.ch};
+    }
+    // consolidate
+    let weak={s:1,x:0,y:0};
+    for (let cy=Math.floor(obs.cellsY*0.55); cy<obs.cellsY; cy++){
+      for (let cx=0; cx<obs.cellsX; cx++){
+        const c = obs.map[cy][cx];
+        if (c.b < weak.s) weak={s:c.b,x:cx,y:cy};
+      }
+    }
+    this.lastLog = '自陣の穴を塗り固める';
+    return {x:(weak.x+0.5)*obs.cw, y:(weak.y+0.5)*obs.ch};
+  }
+
+  function pickCodexTarget(obs, phase){
+    this.strategyCounter++;
+    const r = Math.random();
+    let mode;
+    if (phase>=1) mode = r<0.35?'front': r<0.55?'flank': r<0.75?'raid':'consol';
+    else mode = r<0.4?'front': r<0.65?'flank':'consol';
+
+    if (mode==='front'){
+      let best={s:-1,x:0,y:0};
+      for (let cy=1; cy<obs.cellsY-1; cy++){
+        for (let cx=0; cx<obs.cellsX; cx++){
+          const c = obs.map[cy][cx];
+          const above = obs.map[cy-1]?.[cx] || c;
+          const isBoundary = (c.o>c.b) !== (above.o>above.b);
+          const enemy = c.b - c.o;
+          const s = enemy + (isBoundary?0.3:0);
+          if (s>best.s) best={s,x:cx,y:cy};
+        }
+      }
+      this.lastLog = '前線：敵濃度の濃い箇所を均す';
+      return {x:(best.x+0.5)*obs.cw, y:(best.y+0.5)*obs.ch};
+    }
+    if (mode==='flank'){
+      const left = Math.random()<0.5;
+      const cx = left ? Math.random()*1.5 : obs.cellsX-1 - Math.random()*1.5;
+      const cy = obs.cellsY-3 - Math.random()*4;
+      this.lastLog = (left?'左':'右')+'翼で側面包囲';
+      return {x:(cx+0.5)*obs.cw, y:(cy+0.5)*obs.ch};
+    }
+    if (mode==='raid'){
+      const cx = Math.random()*obs.cellsX;
+      const cy = obs.cellsY-2 - Math.random()*2;
+      this.lastLog = '敵後方を圧迫して再生封じ';
+      return {x:(cx+0.5)*obs.cw, y:(cy+0.5)*obs.ch};
+    }
+    let weak={s:1,x:0,y:0};
+    for (let cy=0; cy<Math.floor(obs.cellsY*0.45); cy++){
+      for (let cx=0; cx<obs.cellsX; cx++){
+        const c = obs.map[cy][cx];
+        if (c.o < weak.s) weak={s:c.o,x:cx,y:cy};
+      }
+    }
+    this.lastLog = '自陣の隙を均等に均す';
+    return {x:(weak.x+0.5)*obs.cw, y:(weak.y+0.5)*obs.ch};
+  }
+
+  const claudeBot = makeBot({
+    name:'Claude', side:'blue', color:'#00d4ff',
+    x:HOME_BLUE.x, y:HOME_BLUE.y-2, speed:10,
+    weapon:'charger',           // long thin range
+    pickTarget: pickClaudeTarget,
+  });
+  const codexBot = makeBot({
+    name:'Codex', side:'orange', color:'#ff8a00',
+    x:HOME_ORAN.x, y:HOME_ORAN.y+2, speed:9,
+    weapon:'roller',            // short wide area
+    pickTarget: pickCodexTarget,
+  });
+  claudeBot.enemy = codexBot;
+  codexBot.enemy = claudeBot;
+
+  // ===========================================================
+  //  ULTIMATES — CANNON (Claude) / TORNADO (Codex), 2 charges each
+  // ===========================================================
+  const activeUlts = []; // {type, side, x, y, t0, dur, lastDamageTs?, angle?}
+
+  // schedule: each bot fires roughly at these timestamps (with jitter)
+  function scheduleUlts(){
+    claudeBot.ultLeft = 2;
+    codexBot.ultLeft = 2;
+    claudeBot.ultSchedule = [12 + Math.random()*4, 30 + Math.random()*4];
+    codexBot.ultSchedule  = [16 + Math.random()*4, 35 + Math.random()*3];
+  }
+  scheduleUlts();
+
+  function fireUlt(bot){
+    if (bot.ultLeft <= 0) return;
+    bot.ultLeft--;
+    // target = current bot.target (where AI wanted to go) or enemy pos
+    const tx = bot.enemy && bot.enemy.alive ? bot.enemy.pos.x : bot.target.x;
+    const ty = bot.enemy && bot.enemy.alive ? bot.enemy.pos.y : bot.target.y;
+    if (bot.side === 'blue'){
+      activeUlts.push({type:'cannon', side:'blue', x:tx, y:ty, t0: elapsed, dur:1.4, fromX:bot.pos.x, fromY:bot.pos.y});
+      flashBanner('ultBannerBlue');
+      triggerFlash('rgba(0,212,255,0.55)');
+      bot.lastLog = '必殺：CANNON 発射！';
+    } else {
+      activeUlts.push({type:'tornado', side:'orange', x:tx, y:ty, t0: elapsed, dur:3.2, angle:0});
+      flashBanner('ultBannerOrange');
+      triggerFlash('rgba(255,138,0,0.55)');
+      bot.lastLog = '必殺：TORNADO 発動！';
+    }
+    document.getElementById('app').classList.remove('shake');
+    void document.getElementById('app').offsetWidth;
+    document.getElementById('app').classList.add('shake');
+    updateUltHud();
+  }
+
+  function flashBanner(id){
+    const el = document.getElementById(id);
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  }
+
+  function updateUltHud(){
+    const setUlts = (containerId, left) => {
+      const dots = document.querySelectorAll('#'+containerId+' .ult');
+      dots.forEach((d,i)=>d.classList.toggle('spent', i >= left));
+    };
+    setUlts('bUlts', claudeBot.ultLeft);
+    setUlts('oUlts', codexBot.ultLeft);
+  }
+
+  function maybeFireScheduled(){
+    for (const bot of [claudeBot, codexBot]){
+      if (!bot.alive) continue;
+      if (bot.ultLeft <= 0) continue;
+      const sched = bot.ultSchedule;
+      const idx = 2 - bot.ultLeft; // 0 → first slot, 1 → second
+      if (sched[idx] != null && elapsed >= sched[idx]){
+        fireUlt(bot);
+      }
+    }
+  }
+
+  function tickUlts(dt){
+    for (let i = activeUlts.length - 1; i >= 0; i--){
+      const u = activeUlts[i];
+      const age = elapsed - u.t0;
+      if (age >= u.dur){ activeUlts.splice(i,1); continue; }
+
+      if (u.type === 'cannon'){
+        // 1.4s total: 0-0.4s charge-up beam, 0.4-1.4s blast paint + AoE damage
+        if (age >= 0.4 && !u.detonated){
+          u.detonated = true;
+          // huge paint splat at target
+          const R = 10;
+          for (let dy=-R; dy<=R; dy++) for (let dx=-R; dx<=R; dx++){
+            const d2 = dx*dx+dy*dy;
+            if (d2 > R*R) continue;
+            const px = Math.round(u.x+dx), py = Math.round(u.y+dy);
+            if (px<0||px>=COLS||py<0||py>=ROWS) continue;
+            const i2 = IDX(px,py);
+            if (wall[i2]) continue;
+            const fall = 1 - d2/(R*R);
+            if (u.side==='blue'){
+              dBlue[i2] = Math.min(1, dBlue[i2] + 1.0*fall);
+              dOran[i2] = Math.max(0, dOran[i2] - 0.9*fall);
+            }
+          }
+          // damage enemy if in radius
+          const enemy = u.side==='blue' ? codexBot : claudeBot;
+          if (enemy.alive){
+            const d = Math.hypot(enemy.pos.x - u.x, enemy.pos.y - u.y);
+            if (d < R + 1) enemy.damage(1.5, elapsed); // big damage
+          }
+        }
+      } else if (u.type === 'tornado'){
+        u.angle += dt * 9;
+        // continuous painting in spiral around target
+        const R = 8;
+        const armCount = 4;
+        for (let a=0; a<armCount; a++){
+          const ang = u.angle + (Math.PI*2/armCount)*a;
+          const r = (age/u.dur) * R * 0.3 + (a%2)*1 + Math.sin(u.angle*2)*0.5 + R*0.5;
+          const px = Math.round(u.x + Math.cos(ang)*r);
+          const py = Math.round(u.y + Math.sin(ang)*r);
+          // small paint pump per arm
+          pump({x:px, y:py, dx:0, dy:0, strength: dt*60, side:u.side, radius:3});
+        }
+        // damage enemy when inside
+        const enemy = u.side==='blue' ? codexBot : claudeBot;
+        if (enemy.alive){
+          const d = Math.hypot(enemy.pos.x - u.x, enemy.pos.y - u.y);
+          if (d < R + 1) enemy.damage(dt * 1.0, elapsed);
+        }
+      }
+    }
+  }
+
+  function renderUlts(){
+    for (const u of activeUlts){
+      const age = elapsed - u.t0;
+      const cw = W/COLS, ch = H/ROWS;
+      const cx = u.x * cw, cy = u.y * ch;
+
+      if (u.type === 'cannon'){
+        // charge beam (0-0.4s)
+        if (age < 0.4){
+          const t = age / 0.4;
+          const fromX = u.fromX*cw, fromY = u.fromY*ch;
+          ctxF.save();
+          ctxF.strokeStyle = `rgba(0,212,255,${0.4 + t*0.5})`;
+          ctxF.lineWidth = 2 + t*4;
+          ctxF.shadowBlur = 18; ctxF.shadowColor = 'rgba(0,212,255,0.95)';
+          ctxF.beginPath();
+          ctxF.moveTo(fromX, fromY);
+          ctxF.lineTo(cx, cy);
+          ctxF.stroke();
+          // target ring growing
+          ctxF.beginPath();
+          ctxF.arc(cx, cy, 8 + t*30, 0, Math.PI*2);
+          ctxF.strokeStyle = `rgba(255,255,255,${1-t})`;
+          ctxF.lineWidth = 2;
+          ctxF.stroke();
+          ctxF.restore();
+        } else {
+          // explosion ring expanding outward
+          const t = (age - 0.4) / 1.0;
+          ctxF.save();
+          ctxF.strokeStyle = `rgba(0,212,255,${1-t})`;
+          ctxF.lineWidth = 6 * (1-t) + 1;
+          ctxF.shadowBlur = 30; ctxF.shadowColor = 'rgba(0,212,255,1)';
+          ctxF.beginPath();
+          ctxF.arc(cx, cy, 10 + t*120, 0, Math.PI*2);
+          ctxF.stroke();
+          // white core
+          ctxF.fillStyle = `rgba(255,255,255,${0.7*(1-t)})`;
+          ctxF.beginPath();
+          ctxF.arc(cx, cy, 30*(1-t)+5, 0, Math.PI*2);
+          ctxF.fill();
+          ctxF.restore();
+        }
+      } else if (u.type === 'tornado'){
+        const t = age / u.dur;
+        ctxF.save();
+        ctxF.strokeStyle = `rgba(255,138,0,${0.7 + Math.sin(u.angle*3)*0.2})`;
+        ctxF.lineWidth = 2;
+        ctxF.shadowBlur = 16; ctxF.shadowColor = 'rgba(255,138,0,0.9)';
+        const R = 8 * cw;
+        // spiral arms
+        for (let a=0; a<3; a++){
+          ctxF.beginPath();
+          const start = u.angle + (Math.PI*2/3)*a;
+          for (let k=0; k<24; k++){
+            const f = k/24;
+            const r = R * f;
+            const ang = start + f*8;
+            const px = cx + Math.cos(ang)*r;
+            const py = cy + Math.sin(ang)*r;
+            if (k===0) ctxF.moveTo(px,py); else ctxF.lineTo(px,py);
+          }
+          ctxF.stroke();
+        }
+        // pulsing outer ring
+        ctxF.beginPath();
+        ctxF.arc(cx, cy, R, 0, Math.PI*2);
+        ctxF.strokeStyle = `rgba(255,200,80,${0.5 + Math.sin(u.angle*4)*0.3})`;
+        ctxF.lineWidth = 3;
+        ctxF.stroke();
+        // core glow
+        const grad = ctxF.createRadialGradient(cx,cy,0,cx,cy,R*0.5);
+        grad.addColorStop(0,'rgba(255,200,80,.5)');
+        grad.addColorStop(1,'rgba(255,138,0,0)');
+        ctxF.fillStyle = grad;
+        ctxF.beginPath(); ctxF.arc(cx,cy,R*0.5,0,Math.PI*2); ctxF.fill();
+        ctxF.restore();
+      }
+    }
+  }
+
+  // dummy old object to keep applyAction unused references happy (legacy)
+
+  // ===========================================================
+  //  MATCH FLOW (auto-run, no human input)
+  // ===========================================================
+  const MATCH_SEC = 45;
+  const PHASE_BREAKS = [0, 15, 30, 40]; // sec breakpoints
+  const PHASE_LABELS = ['PHASE 1 — OPENING', 'PHASE 2 — BOOST', 'PHASE 3 — HIGH SPEED', 'FINAL'];
+  const PHASE_FLASH_COLORS = ['rgba(255,255,255,0.5)', 'rgba(0,212,255,0.55)', 'rgba(255,200,0,0.55)', 'rgba(255,40,80,0.6)'];
+
+  let phase = 0;
+  let elapsed = 0;        // sec into battle
+  let lastBotTick = -999; // sec
+  const BOT_INTERVAL = 0.3;
+  const STEP_DT = 0.22;
+
+  let history = []; // {t, blueRatio}
+  let prevLeader = null; // 'b' | 'o' | null
+  let reversalCount = 0;
+  let running = false;
+  let finished = false;
+
+  function applyAction(a, bot){
+    if (a.type==='pump') pump(a);
+    else if (a.type==='vortex') vortex(a);
+    else if (a.type==='wall') placeWall(a);
+  }
+
+  function updatePhase(t){
+    let newPhase = 0;
+    for (let i=0;i<PHASE_BREAKS.length;i++) if (t >= PHASE_BREAKS[i]) newPhase = i;
+    if (newPhase !== phase){
+      phase = newPhase;
+      const lbl = PHASE_LABELS[phase];
+      const phaseLabelEl = document.getElementById('phaseLabel');
+      phaseLabelEl.textContent = lbl;
+      phaseLabelEl.classList.remove('hilite'); void phaseLabelEl.offsetWidth; phaseLabelEl.classList.add('hilite');
+      triggerFlash(PHASE_FLASH_COLORS[phase] || 'rgba(255,255,255,0.5)');
+    }
+  }
+
+  function triggerFlash(color){
+    const f = document.getElementById('flash');
+    f.style.background = color;
+    f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  }
+
+  // ----- rendering ------------------------------------------
+  function render(){
+    const cw = W/COLS, ch = H/ROWS;
+    // solid black background — paint persists (no motion wash)
+    ctxB.fillStyle = '#000';
+    ctxB.fillRect(0,0,W,H);
+    ctxB.globalCompositeOperation = 'source-over';
+
+    for (let y=0;y<ROWS;y++){
+      for (let x=0;x<COLS;x++){
+        const i = IDX(x,y);
+        if (wall[i]){
+          ctxB.fillStyle = 'rgba(60,60,70,0.85)';
+          ctxB.fillRect(x*cw,y*ch,cw+0.5,ch+0.5);
+          continue;
+        }
+        const b = dBlue[i], o = dOran[i];
+        if (b < 0.04 && o < 0.04) continue;
+        // dominant color only — no additive overlap → no white burn
+        if (b > o){
+          const a = Math.min(0.95, 0.35 + b*0.7);
+          ctxB.fillStyle = `rgba(0,212,255,${a})`;
+        } else {
+          const a = Math.min(0.95, 0.35 + o*0.7);
+          ctxB.fillStyle = `rgba(255,138,0,${a})`;
+        }
+        ctxB.fillRect(x*cw, y*ch, cw+0.5, ch+0.5);
+      }
+    }
+    // boundary lines removed per feedback
+    ctxF.clearRect(0,0,W,H);
+    renderUlts();
+  }
+
+  // ----- chart ----------------------------------------------
+  const chart = document.getElementById('chart');
+  const ctxC = chart.getContext('2d');
+  function drawChart(){
+    const w = chart.width = chart.clientWidth * devicePixelRatio;
+    const h = chart.height = chart.clientHeight * devicePixelRatio;
+    ctxC.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+    const W = chart.clientWidth, H = chart.clientHeight;
+    ctxC.clearRect(0,0,W,H);
+
+    // mid line
+    ctxC.strokeStyle = 'rgba(255,255,255,.18)';
+    ctxC.setLineDash([3,4]);
+    ctxC.beginPath();
+    ctxC.moveTo(0,H/2); ctxC.lineTo(W,H/2); ctxC.stroke();
+    ctxC.setLineDash([]);
+
+    if (history.length<2) return;
+    const maxT = MATCH_SEC;
+    // orange
+    ctxC.beginPath();
+    history.forEach((p,i)=>{
+      const x = (p.t/maxT)*W;
+      const y = H * (1 - (p.oranRatio||0));
+      if(i===0) ctxC.moveTo(x,y); else ctxC.lineTo(x,y);
+    });
+    ctxC.strokeStyle = 'rgba(255,138,0,.9)';
+    ctxC.lineWidth=1.5; ctxC.stroke();
+
+    // blue
+    ctxC.beginPath();
+    history.forEach((p,i)=>{
+      const x = (p.t/maxT)*W;
+      const y = H * (1 - p.blueRatio);
+      if(i===0) ctxC.moveTo(x,y); else ctxC.lineTo(x,y);
+    });
+    ctxC.strokeStyle = 'rgba(0,212,255,.95)';
+    ctxC.lineWidth=1.8; ctxC.stroke();
+  }
+
+  // ----- HUD update -----------------------------------------
+  function updateHud(stats){
+    // % of total board area (empty space = unclaimed)
+    const board = N;
+    const bp = Math.round(stats.blueOwn / board * 100);
+    const op = Math.round(stats.oranOwn / board * 100);
+    document.getElementById('bArea').textContent = bp;
+    document.getElementById('oArea').textContent = op;
+    document.getElementById('bSplat').textContent = claudeBot.splatCount;
+    document.getElementById('oSplat').textContent = codexBot.splatCount;
+    document.getElementById('chMeta').textContent = `境界長 ${stats.boundary} · 逆転 ${reversalCount}`;
+    return {bp,op};
+  }
+
+  // ----- reversal detection ---------------------------------
+  function checkReversal(bp, op){
+    const leader = bp > op ? 'b' : (op > bp ? 'o' : prevLeader);
+    if (prevLeader && leader && leader!==prevLeader){
+      reversalCount++;
+      const sideId = leader==='b' ? 'bArea' : 'oArea';
+      const el = document.getElementById(sideId);
+      el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip');
+      triggerFlash(leader==='b' ? 'rgba(0,212,255,0.45)' : 'rgba(255,138,0,0.45)');
+    }
+    prevLeader = leader;
+  }
+
+  // ----- finish / winner ------------------------------------
+  function finishMatch(){
+    finished = true;
+    const stats = analyze();
+    const bp = Math.round(stats.blueOwn/N*100);
+    const op = Math.round(stats.oranOwn/N*100);
+    const winnerBlue = bp >= op;
+    // "swallow" effect: ramp winner density
+    const swallow = setInterval(()=>{
+      for (let i=0;i<N;i++){
+        if (wall[i]) continue;
+        if (winnerBlue){ dBlue[i] = Math.min(1, dBlue[i]+0.03); dOran[i]*=0.95; }
+        else            { dOran[i] = Math.min(1, dOran[i]+0.03); dBlue[i]*=0.95; }
+      }
+      render();
+    }, 60);
+
+    setTimeout(()=>{
+      clearInterval(swallow);
+      const winner = document.getElementById('winner');
+      winner.classList.add(winnerBlue?'blue':'orange');
+      document.getElementById('wName').textContent = winnerBlue ? 'CLAUDE' : 'CODEX';
+      document.getElementById('wScore').textContent = `BLUE ${bp}% — ORANGE ${op}%`;
+      winner.classList.add('show');
+    }, 1400);
+  }
+
+  // ----- main step ------------------------------------------
+  let lastTs = performance.now();
+  function step(ts){
+    const dt = Math.min(0.05, (ts-lastTs)/1000);
+    lastTs = ts;
+    if (!running){ requestAnimationFrame(step); return; }
+    if (!finished){
+      elapsed += dt;
+      updatePhase(elapsed);
+
+      window.__elapsed = elapsed;
+      // bot target re-plan (each bot picks new target on its own timer)
+      for (const bot of [claudeBot, codexBot]){
+        bot.tickAlive(dt, elapsed);
+        if (!bot.alive) continue;
+        bot.nextPlan -= dt;
+        const reached = Math.hypot(bot.pos.x-bot.target.x, bot.pos.y-bot.target.y) < 1.2;
+        if (bot.nextPlan <= 0 || reached){
+          if (LIVE_MODE){
+            // async LLM call — keep current target until response arrives
+            bot.nextPlan = LIVE_INTERVAL_SEC;
+            fetchLivePlan(bot, phase).then(t => {
+              if (t){ bot.target.x = t.x; bot.target.y = t.y; }
+              else {
+                // fallback to local heuristic if API failed
+                const o = observe(bot.side);
+                const lt = bot.pickTarget(o, phase);
+                bot.target.x = lt.x; bot.target.y = lt.y;
+              }
+            });
+          } else {
+            const obs = observe(bot.side);
+            const t = bot.pickTarget(obs, phase);
+            bot.target.x = t.x;
+            bot.target.y = t.y;
+            bot.nextPlan = 1.6 + Math.random()*0.8;
+          }
+        }
+      }
+      // continuous movement + trail paint
+      claudeBot.update(dt, phase);
+      codexBot.update(dt, phase);
+
+      // sync avatars + reticles every frame
+      const avB = document.getElementById('avBlue');
+      avB.style.left = ((claudeBot.pos.x/COLS)*100).toFixed(2)+'%';
+      avB.style.top  = ((claudeBot.pos.y/ROWS)*100).toFixed(2)+'%';
+      avB.classList.toggle('dead', !claudeBot.alive);
+      const avO = document.getElementById('avOrange');
+      avO.style.left = ((codexBot.pos.x/COLS)*100).toFixed(2)+'%';
+      avO.style.top  = ((codexBot.pos.y/ROWS)*100).toFixed(2)+'%';
+      avO.classList.toggle('dead', !codexBot.alive);
+
+      const rcB = document.getElementById('rcBlue');
+      rcB.style.left = ((claudeBot.target.x/COLS)*100).toFixed(2)+'%';
+      rcB.style.top  = ((claudeBot.target.y/ROWS)*100).toFixed(2)+'%';
+      rcB.classList.toggle('show', claudeBot.alive);
+      const rcO = document.getElementById('rcOrange');
+      rcO.style.left = ((codexBot.target.x/COLS)*100).toFixed(2)+'%';
+      rcO.style.top  = ((codexBot.target.y/ROWS)*100).toFixed(2)+'%';
+      rcO.classList.toggle('show', codexBot.alive);
+
+      // meta lines
+      function metaLine(bot){
+        const d = bot.decisionCount||0;
+        const lat = bot.lastLatency ? `${(bot.lastLatency/1000).toFixed(1)}s` : 'local';
+        const cli = bot.lastCli || (LIVE_MODE?'…':'local');
+        const tgt = `→(${Math.round(bot.target.x)},${Math.round(bot.target.y)})`;
+        const hp = `HP ${Math.round(bot.hp*100)}%`;
+        return `#${d} · ${cli} · ${lat} · ${tgt} · ${hp}`;
+      }
+      document.getElementById('tlBlueMeta').textContent = metaLine(claudeBot);
+      document.getElementById('tlOrangeMeta').textContent = metaLine(codexBot);
+
+      // initial show (typewriter handles text)
+      document.getElementById('tlBlue').classList.add('show');
+      document.getElementById('tlOrange').classList.add('show');
+      // dummy-mode also updates text directly (no typewriter)
+      if (!LIVE_MODE){
+        document.getElementById('tlBlueTxt').textContent = claudeBot.lastLog;
+        document.getElementById('tlOrangeTxt').textContent = codexBot.lastLog;
+      }
+
+      // simulate physics
+      // (use larger dt for visible motion)
+      const sdt = STEP_DT;
+      emitHomeBases();
+      maybeFireScheduled();
+      tickUlts(dt);
+      // No advection / diffusion: paint is static (splatoon-style)
+
+      const stats = analyze();
+      const {bp,op} = updateHud(stats);
+      checkReversal(bp,op);
+      history.push({t:elapsed, blueRatio:bp/100, oranRatio:op/100});
+      drawChart();
+
+      document.getElementById('timer').textContent = Math.max(0, MATCH_SEC - elapsed).toFixed(1);
+
+      if (elapsed >= MATCH_SEC){
+        finishMatch();
+      }
+    }
+    render();
+    requestAnimationFrame(step);
+  }
+
+  // ===========================================================
+  //  Intro sequence (12s) → start battle
+  // ===========================================================
+  function intro(){
+    setTimeout(()=>document.getElementById('f1').classList.add('show'), 200);
+    setTimeout(()=>document.getElementById('f2').classList.add('show'), 1000);
+    setTimeout(()=>document.getElementById('vs').classList.add('show'), 1700);
+    // rules
+    setTimeout(()=>document.getElementById('rules').classList.add('show'), 4500);
+    setTimeout(()=>document.getElementById('rules').classList.remove('show'), 7800);
+    // fade intro
+    setTimeout(()=>{
+      document.getElementById('intro').style.transition='opacity .6s';
+      document.getElementById('intro').style.opacity='0';
+    }, 8000);
+    // countdown 3-2-1-GO
+    const cd = document.getElementById('cd');
+    const seq = ['3','2','1','GO'];
+    seq.forEach((t,i)=>{
+      setTimeout(()=>{
+        cd.classList.remove('show');
+        void cd.offsetWidth;
+        cd.textContent = t;
+        cd.style.color = i===0?'#ffd34a': i===1?'var(--blue)': i===2?'var(--orange)':'#fff';
+        cd.classList.add('show');
+      }, 8200 + i*850);
+    });
+    // start match
+    setTimeout(()=>{
+      document.getElementById('intro').style.display='none';
+      running = true;
+    }, 11800);
+  }
+
+  // ===========================================================
+  function boot(){
+    resize();
+    initField();
+    render();
+    if (LIVE_MODE) document.getElementById('liveBadge').style.display='inline';
+    updateUltHud();
+    intro();
+    requestAnimationFrame(step);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

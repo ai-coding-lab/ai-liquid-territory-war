@@ -1,0 +1,18 @@
+{
+  "projectName": "ai-liquid-territory-war",
+  "hook": "AIに塗りゲーで戦わせた",
+  "coding": "本物のClaude CodeとCodexのCLIを呼び出して、9:16縦長の塗り合いAI対決を作ったのだ。",
+  "result": "青チャージャーは長距離狙撃、橙ローラーは広範囲塗り。必殺技CANNONとTORNADOも炸裂！HPが尽きてリスポーン、最後に塗り面積が広いほうが勝ちなのだ！",
+  "cta": "青と橙、応援どっち？",
+  "titleIdeas": [
+    "AI同士、塗りゲーで殴り合い",
+    "Claude vs Codex 塗りバトル",
+    "必殺技あり！AIの塗りゲー対決",
+    "AIに塗りゲー作らせて戦わせた",
+    "青と橙、AIが本気で塗り合った"
+  ],
+  "speedScale": 1.0,
+  "category": "AI Battle",
+  "overview": "本物のAI CLIが塗り合うバトル",
+  "prompt": "Claude Code と Codex の CLI を中継して 9:16 縦長の塗り合いゲームを作る"
+}
